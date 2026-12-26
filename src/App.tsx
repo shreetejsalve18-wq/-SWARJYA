@@ -1,7 +1,5 @@
-import { onAuthStateChanged } from 'firebase/auth';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { soundEngine } from './audio/SoundEngine';
-import { AuthScreen } from './components/AuthScreen';
 import { CharacterCreator } from './components/CharacterCreator';
 import { GameHUD } from './components/GameHUD';
 import { MainMenu } from './components/MainMenu';
@@ -33,12 +31,7 @@ import { KINGDOM_BASE_DEFS, SUBCONTINENT_NODES } from './data/subcontinent';
 import { EngineMode, GameEngine } from './engine/gameEngine';
 import { auth } from './firebase';
 import {
-  clearServerSession,
   hasActiveServerSession,
-  loadPlayerAccount,
-  loadStrategyStates,
-  logoutAccount,
-  ServerAuthSession,
   syncAllPlayerRecords,
   syncCustomizationRecord,
   syncInventoryRecord,
@@ -75,6 +68,8 @@ import {
   computeLevelFromXp,
   createInitialSaveData,
   hasSavedProgress,
+  loadSaveData,
+  loadStrategyState,
   persistSaveData,
   persistStrategyState,
 } from './utils/storage';
@@ -170,20 +165,33 @@ const INITIAL_HUD: HudState = {
   nearBoatPrompt: null,
 };
 
+const LOCAL_PLAYER_PROFILE: PlayerAccountProfile = {
+  uid: 'local_swarajya',
+  username: 'shreetej',
+  displayName: 'Shreetej',
+  email: '',
+  playerId: 'MAR-SWARAJYA',
+};
+
 export default function App() {
-  const [authReady, setAuthReady] = useState(false);
-  const [accountLoading, setAccountLoading] = useState(false);
-  const [accountProfile, setAccountProfile] = useState<PlayerAccountProfile | null>(null);
-  const [authLanguage, setAuthLanguage] = useState<Language>('en');
+  const [authReady] = useState(true);
+  const [accountLoading] = useState(false);
+  const [accountProfile] = useState<PlayerAccountProfile | null>(LOCAL_PLAYER_PROFILE);
   const [fatalError, setFatalError] = useState<Error | null>(null);
 
-  const [saveData, setSaveData] = useState<SaveData>(() => createInitialSaveData());
+  const [saveData, setSaveData] = useState<SaveData>(() => loadSaveData(LOCAL_PLAYER_PROFILE.uid));
   const [playMode, setPlayMode] = useState<GamePlayMode>('historical_campaign');
   const [campaignStrategy, setCampaignStrategy] = useState<StrategyWorldState>(() =>
-    ensureExtendedStrategyState(createInitialStrategyState('historical_campaign', 1659))
+    ensureExtendedStrategyState(
+      loadStrategyState(LOCAL_PLAYER_PROFILE.uid, 'historical_campaign', 1659) ||
+        createInitialStrategyState('historical_campaign', 1659)
+    )
   );
   const [sandboxStrategy, setSandboxStrategy] = useState<StrategyWorldState>(() =>
-    ensureExtendedStrategyState(createInitialStrategyState('sandbox', 1659))
+    ensureExtendedStrategyState(
+      loadStrategyState(LOCAL_PLAYER_PROFILE.uid, 'sandbox', 1659) ||
+        createInitialStrategyState('sandbox', 1659)
+    )
   );
   const [screen, setScreen] = useState<ActiveScreen>('menu');
   const [modal, setModal] = useState<ActiveModal>(null);
@@ -204,10 +212,9 @@ export default function App() {
   const campaignStratRef = useRef<StrategyWorldState>(campaignStrategy);
   const sandboxStratRef = useRef<StrategyWorldState>(sandboxStrategy);
   const profileRef = useRef<PlayerAccountProfile | null>(accountProfile);
-  const authSourceRef = useRef<'firebase' | 'server' | null>(null);
+  const authSourceRef = useRef<'firebase' | 'server' | 'local' | null>('local');
   const screenRef = useRef<ActiveScreen>(screen);
   const modalRef = useRef<ActiveModal>(modal);
-  const authNonceRef = useRef(0);
 
   const dirtyBucketsRef = useRef<Record<RecordBucket, boolean>>({
     progression: false,
@@ -256,6 +263,10 @@ export default function App() {
         strategy_campaign: false,
         strategy_sandbox: false,
       };
+
+      if (authSourceRef.current === 'local') {
+        return;
+      }
 
       if (authSourceRef.current === 'server' || !auth.currentUser || auth.currentUser.uid !== uid) {
         if (hasActiveServerSession()) {
@@ -401,90 +412,9 @@ export default function App() {
     [updateSave, showToast]
   );
 
-  // Firebase Auth subscription: enforce strict per-user account isolation
+  // Login system disabled: open straight into the playable game with localStorage saves
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      const nonce = ++authNonceRef.current;
-
-      if (syncTimerRef.current !== null) {
-        window.clearTimeout(syncTimerRef.current);
-        syncTimerRef.current = null;
-      }
-      dirtyBucketsRef.current = {
-        progression: false,
-        customization: false,
-        inventory: false,
-        savegame: false,
-        strategy_campaign: false,
-        strategy_sandbox: false,
-      };
-
-      if (!user) {
-        if (authSourceRef.current === 'server' && profileRef.current) {
-          setAccountLoading(false);
-          setAuthReady(true);
-          return;
-        }
-        authSourceRef.current = null;
-        const fresh = createInitialSaveData();
-        const freshCamp = createInitialStrategyState('historical_campaign', 1659);
-        const freshSand = createInitialStrategyState('sandbox', 1659);
-        profileRef.current = null;
-        saveRef.current = fresh;
-        campaignStratRef.current = freshCamp;
-        sandboxStratRef.current = freshSand;
-        setAccountProfile(null);
-        setSaveData(fresh);
-        setCampaignStrategy(freshCamp);
-        setSandboxStrategy(freshSand);
-        setHud(INITIAL_HUD);
-        setActiveMission(null);
-        setDialogueNpcId(null);
-        setBoardId(null);
-        setModal(null);
-        setScreen('menu');
-        engineRef.current?.loadMenuBackdrop();
-        setAccountLoading(false);
-        setAuthReady(true);
-        return;
-      }
-
-      clearServerSession();
-      authSourceRef.current = 'firebase';
-      setAccountLoading(true);
-      void Promise.all([loadPlayerAccount(user), loadStrategyStates(user.uid)])
-        .then(([{ profile, saveData: loadedSave }, stratStates]) => {
-          if (authNonceRef.current !== nonce) return;
-          profileRef.current = profile;
-          saveRef.current = loadedSave;
-          campaignStratRef.current = stratStates.historical_campaign;
-          sandboxStratRef.current = stratStates.sandbox;
-          setAccountProfile(profile);
-          setSaveData(loadedSave);
-          setCampaignStrategy(stratStates.historical_campaign);
-          setSandboxStrategy(stratStates.sandbox);
-          setAuthLanguage(loadedSave.settings.language);
-          setHud(INITIAL_HUD);
-          setActiveMission(null);
-          setDialogueNpcId(null);
-          setBoardId(null);
-          setModal(null);
-          setScreen('menu');
-          engineRef.current?.loadMenuBackdrop();
-          setAccountLoading(false);
-          setAuthReady(true);
-        })
-        .catch((err) => {
-          if (authNonceRef.current !== nonce) return;
-          setAccountLoading(false);
-          setAuthReady(true);
-          setFatalError(err instanceof Error ? err : new Error(String(err)));
-        });
-    });
-
-    return () => {
-      unsubscribe();
-    };
+    engineRef.current?.loadMenuBackdrop();
   }, []);
 
   // Flush cloud save when tab becomes hidden or unloads
@@ -836,7 +766,9 @@ export default function App() {
     const uid = accountProfile?.uid;
     if (uid) {
       persistSaveData(fresh, uid);
-      if (authSourceRef.current === 'server' || !auth.currentUser || auth.currentUser.uid !== uid) {
+      if (authSourceRef.current === 'local') {
+        // Saved locally; no login/cloud call needed
+      } else if (authSourceRef.current === 'server' || !auth.currentUser || auth.currentUser.uid !== uid) {
         if (hasActiveServerSession()) {
           void syncServerPlayerState({ saveData: fresh }).catch((err) => {
             setFatalError(err instanceof Error ? err : new Error(String(err)));
@@ -921,56 +853,10 @@ export default function App() {
     }
   };
 
-  const handleServerAuthSuccess = useCallback((session: ServerAuthSession) => {
-    authSourceRef.current = 'server';
-    profileRef.current = session.profile;
-    saveRef.current = session.saveData;
-    campaignStratRef.current = session.campaignStrategy;
-    sandboxStratRef.current = session.sandboxStrategy;
-    setAccountProfile(session.profile);
-    setSaveData(session.saveData);
-    setCampaignStrategy(session.campaignStrategy);
-    setSandboxStrategy(session.sandboxStrategy);
-    setAuthLanguage(session.saveData.settings.language);
-    setHud(INITIAL_HUD);
-    setActiveMission(null);
-    setDialogueNpcId(null);
-    setBoardId(null);
-    setModal(null);
-    setScreen('menu');
-    engineRef.current?.loadMenuBackdrop();
-    setAccountLoading(false);
-    setAuthReady(true);
-  }, []);
-
   const handleLogoutOrSwitchAccount = async () => {
-    if (screenRef.current === 'playing') {
-      captureLivePositionToSave();
-    }
-    await flushCloudSyncNow();
-    const wasServer = authSourceRef.current === 'server';
-    authSourceRef.current = null;
-    clearServerSession();
     setModal(null);
-    setActiveMission(null);
     setScreen('menu');
-    if (wasServer || !auth.currentUser) {
-      const fresh = createInitialSaveData();
-      const freshCamp = createInitialStrategyState('historical_campaign', 1659);
-      const freshSand = createInitialStrategyState('sandbox', 1659);
-      profileRef.current = null;
-      saveRef.current = fresh;
-      campaignStratRef.current = freshCamp;
-      sandboxStratRef.current = freshSand;
-      setAccountProfile(null);
-      setSaveData(fresh);
-      setCampaignStrategy(freshCamp);
-      setSandboxStrategy(freshSand);
-      engineRef.current?.loadMenuBackdrop();
-    }
-    if (auth.currentUser) {
-      await logoutAccount();
-    }
+    showToast('Login disabled — progress saves automatically on this device.');
   };
 
   const handleStartNavigation = useCallback(
@@ -1084,27 +970,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Auth Gate: Loading or Login / Registration Screen */}
-      {(!authReady || accountLoading) && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#080D18]/90 text-center p-6">
-          <div className="rounded-2xl border border-[#D4A853]/35 bg-[#0F1729] px-7 py-5 shadow-2xl space-y-2">
-            <div className="w-6 h-6 border-2 border-[#D96B27] border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="font-display text-sm text-[#D4A853] tracking-wide">
-              Loading Warrior Profile & Swarajya Records...
-            </p>
-          </div>
-        </div>
-      )}
-
-      {authReady && !accountLoading && !accountProfile && (
-        <AuthScreen
-          language={authLanguage}
-          onChangeLanguage={setAuthLanguage}
-          onServerAuthSuccess={handleServerAuthSuccess}
-        />
-      )}
-
-      {/* Screen 1: Main Menu (authenticated player only) */}
+      {/* Screen 1: Main Menu (direct entry, no login screen) */}
       {authReady && !accountLoading && accountProfile && screen === 'menu' && (
         <MainMenu
           saveData={saveData}
@@ -1243,8 +1109,6 @@ export default function App() {
             }}
             onBackToMenu={handleBackToMenu}
             onNextMission={handleNextMission}
-            onSwitchAccount={() => void handleLogoutOrSwitchAccount()}
-            onLogout={() => void handleLogoutOrSwitchAccount()}
           />
 
           {modal === 'strategic_map' && (

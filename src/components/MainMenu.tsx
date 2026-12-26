@@ -6,7 +6,6 @@ import {
   Globe,
   Handshake,
   Landmark,
-  LogOut,
   Play,
   RotateCcw,
   ScrollText,
@@ -133,20 +132,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
               >
                 <User className="w-3.5 h-3.5 text-[#D4A853]" />
                 <span>Profile</span>
-              </button>
-              <button
-                onClick={() => handleBtn(onSwitchAccount)}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#11192B]/90 border border-[#D4A853]/25 hover:border-[#D4A853]/70 text-xs text-[#F5EFE6] cursor-pointer whitespace-nowrap"
-              >
-                <Users className="w-3.5 h-3.5 text-[#D4A853]" />
-                <span className="hidden sm:inline">Switch Account</span>
-              </button>
-              <button
-                onClick={() => handleBtn(onLogout)}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#2A1418]/90 border border-red-400/35 hover:border-red-400 text-xs text-red-100 cursor-pointer whitespace-nowrap"
-              >
-                <LogOut className="w-3.5 h-3.5 text-red-300" />
-                <span>Logout</span>
               </button>
             </div>
           )}
