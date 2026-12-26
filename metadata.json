@@ -1,0 +1,8 @@
+{
+  "name": "Chhatrapati Shivaji Maharaj: Swarajya – The Warrior's Legacy",
+  "description": "A playable 3D historical open-world action-adventure game exploring the life, forts, horses, combat, and Swarajya legacy of Chhatrapati Shivaji Maharaj.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

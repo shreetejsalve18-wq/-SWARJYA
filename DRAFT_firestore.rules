@@ -1,0 +1,369 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsernameKey(key) {
+      return key is string && key.size() >= 3 && key.size() <= 32 && key.matches('^[a-z0-9_]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) ||
+        existsAfter(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'username', 'displayName', 'email', 'playerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'displayName', 'email', 'playerId', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.username is string
+        && data.username.size() >= 3
+        && data.username.size() <= 32
+        && data.username.matches('^[a-zA-Z0-9_]+$')
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 64
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 160
+        && data.playerId is string
+        && data.playerId.size() >= 4
+        && data.playerId.size() <= 40
+        && data.playerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameClaim(data, usernameKey) {
+      return data.keys().hasAll(['uid', 'username', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'username', 'createdAt'])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.username is string
+        && data.username.size() >= 3
+        && data.username.size() <= 32
+        && data.username.matches('^[a-zA-Z0-9_]+$')
+        && data.username.lower() == usernameKey
+        && data.createdAt is timestamp;
+    }
+
+    function isValidProgressionRecord(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'xp', 'level', 'completedMissions', 'completedSideMissions',
+          'discoveredRegions', 'discoveredLocations', 'unlockedAchievements',
+          'enemiesDefeated', 'distanceRidden', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'xp', 'level', 'completedMissions', 'completedSideMissions',
+          'discoveredRegions', 'discoveredLocations', 'unlockedAchievements',
+          'enemiesDefeated', 'distanceRidden', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.xp is number && data.xp >= 0 && data.xp <= 10000000
+        && data.level is number && data.level >= 1 && data.level <= 500
+        && data.completedMissions is list && data.completedMissions.size() <= 60
+        && (data.completedMissions.size() == 0 || data.completedMissions[0] is string)
+        && data.completedSideMissions is list && data.completedSideMissions.size() <= 30
+        && (data.completedSideMissions.size() == 0 || data.completedSideMissions[0] is string)
+        && data.discoveredRegions is list && data.discoveredRegions.size() <= 12
+        && (data.discoveredRegions.size() == 0 || data.discoveredRegions[0] is string)
+        && data.discoveredLocations is list && data.discoveredLocations.size() <= 80
+        && (data.discoveredLocations.size() == 0 || data.discoveredLocations[0] is string)
+        && data.unlockedAchievements is list && data.unlockedAchievements.size() <= 40
+        && (data.unlockedAchievements.size() == 0 || data.unlockedAchievements[0] is string)
+        && data.enemiesDefeated is number && data.enemiesDefeated >= 0 && data.enemiesDefeated <= 1000000
+        && data.distanceRidden is number && data.distanceRidden >= 0 && data.distanceRidden <= 100000000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomizationRecord(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'activeCharacterId', 'selectedWeapon', 'savedCharacters',
+          'horseCustomization', 'settings', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'activeCharacterId', 'selectedWeapon', 'savedCharacters',
+          'horseCustomization', 'settings', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.activeCharacterId is string
+        && data.activeCharacterId.size() >= 1
+        && data.activeCharacterId.size() <= 64
+        && data.selectedWeapon in ['sword_shield', 'heavy_sword', 'spear', 'bow', 'unarmed']
+        && data.savedCharacters is list
+        && data.savedCharacters.size() >= 1
+        && data.savedCharacters.size() <= 20
+        && data.savedCharacters[0] is map
+        && data.horseCustomization is map
+        && data.horseCustomization.keys().hasAll(['coat', 'saddle', 'saddleColor', 'decorativePlume', 'chamfronArmour'])
+        && data.horseCustomization.keys().hasOnly(['coat', 'saddle', 'saddleColor', 'decorativePlume', 'chamfronArmour'])
+        && data.settings is map
+        && data.settings.keys().hasAll(['language', 'difficulty', 'graphicsQuality', 'musicVolume', 'sfxVolume', 'touchMode', 'cameraSensitivity'])
+        && data.settings.keys().hasOnly(['language', 'difficulty', 'graphicsQuality', 'musicVolume', 'sfxVolume', 'touchMode', 'cameraSensitivity'])
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInventoryRecord(data, userId) {
+      return data.keys().hasAll(['uid', 'collectiblesFound', 'unlockedRewards', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'collectiblesFound', 'unlockedRewards', 'updatedAt'])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.collectiblesFound is list && data.collectiblesFound.size() <= 40
+        && (data.collectiblesFound.size() == 0 || data.collectiblesFound[0] is string)
+        && data.unlockedRewards is list && data.unlockedRewards.size() <= 40
+        && (data.unlockedRewards.size() == 0 || data.unlockedRewards[0] is string)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSaveGameRecord(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'lastPlayedRegion', 'lastPlayedMode',
+          'playerX', 'playerY', 'playerZ', 'playerYaw',
+          'playerHp', 'playerStamina', 'isMounted', 'navDestId', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'lastPlayedRegion', 'lastPlayedMode',
+          'playerX', 'playerY', 'playerZ', 'playerYaw',
+          'playerHp', 'playerStamina', 'isMounted', 'navDestId', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.lastPlayedRegion in ['shivneri', 'pune', 'torna', 'rajgad', 'pratapgad', 'panhala', 'raigad', 'sindhudurg']
+        && data.lastPlayedMode in ['open_world', 'campaign', 'training', 'horse_riding']
+        && data.playerX is number && data.playerX >= -500 && data.playerX <= 500
+        && data.playerY is number && data.playerY >= -50 && data.playerY <= 200
+        && data.playerZ is number && data.playerZ >= -500 && data.playerZ <= 500
+        && data.playerYaw is number && data.playerYaw >= -100 && data.playerYaw <= 100
+        && data.playerHp is number && data.playerHp >= 0 && data.playerHp <= 500
+        && data.playerStamina is number && data.playerStamina >= 0 && data.playerStamina <= 500
+        && data.isMounted is bool
+        && (data.navDestId == null || (data.navDestId is string && data.navDestId.size() <= 64))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStrategyStateRecord(data, userId, expectedMode) {
+      return data.keys().hasAll([
+          'uid', 'mode', 'era', 'turn', 'playerKingdomId',
+          'treasury', 'foodReserve', 'horsesReserve', 'ironReserve',
+          'payloadJson', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'mode', 'era', 'turn', 'playerKingdomId',
+          'treasury', 'foodReserve', 'horsesReserve', 'ironReserve',
+          'payloadJson', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.mode == expectedMode
+        && data.era in [1646, 1659, 1674]
+        && data.turn is number && data.turn >= 1 && data.turn <= 100000
+        && data.playerKingdomId == 'maratha'
+        && data.treasury is number && data.treasury >= 0 && data.treasury <= 100000000
+        && data.foodReserve is number && data.foodReserve >= 0 && data.foodReserve <= 100000000
+        && data.horsesReserve is number && data.horsesReserve >= 0 && data.horsesReserve <= 100000000
+        && data.ironReserve is number && data.ironReserve >= 0 && data.ironReserve <= 100000000
+        && data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 250000
+        && data.updatedAt is timestamp;
+    }
+
+    // Username Registry (non-PII uniqueness claim)
+    match /usernames/{usernameKey} {
+      allow get: if isSignedIn() && isValidUsernameKey(usernameKey);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidUsernameKey(usernameKey)
+        && isValidUsernameClaim(incoming(), usernameKey)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn()
+        && isValidUsernameKey(usernameKey)
+        && existing().uid == request.auth.uid;
+    }
+
+    // Private User Root Profile (PII strictly owner-only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      allow delete: if false;
+
+      // Subcollection: Progression Record
+      match /records/progression {
+        allow get: if isValidId(userId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isOwner(userId)
+          && hasParentUser(userId)
+          && isValidProgressionRecord(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isOwner(userId)
+          && hasParentUser(userId)
+          && isValidProgressionRecord(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'xp', 'level', 'completedMissions', 'completedSideMissions',
+            'discoveredRegions', 'discoveredLocations', 'unlockedAchievements',
+            'enemiesDefeated', 'distanceRidden', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // Subcollection: Customization & Settings Record
+      match /records/customization {
+        allow get: if isValidId(userId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isOwner(userId)
+          && hasParentUser(userId)
+          && isValidCustomizationRecord(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isOwner(userId)
+          && hasParentUser(userId)
+          && isValidCustomizationRecord(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'activeCharacterId', 'selectedWeapon', 'savedCharacters',
+            'horseCustomization', 'settings', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // Subcollection: Inventory & Rewards Record
+      match /records/inventory {
+        allow get: if isValidId(userId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isOwner(userId)
+          && hasParentUser(userId)
+          && isValidInventoryRecord(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isOwner(userId)
+          && hasParentUser(userId)
+          && isValidInventoryRecord(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'collectiblesFound', 'unlockedRewards', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // Subcollection: Auto-Save Position & Vitals Record
+      match /records/savegame {
+        allow get: if isValidId(userId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isOwner(userId)
+          && hasParentUser(userId)
+          && isValidSaveGameRecord(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isOwner(userId)
+          && hasParentUser(userId)
+          && isValidSaveGameRecord(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'lastPlayedRegion', 'lastPlayedMode',
+            'playerX', 'playerY', 'playerZ', 'playerYaw',
+            'playerHp', 'playerStamina', 'isMounted', 'navDestId', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // Subcollection: Historical Campaign Strategy Record
+      match /records/campaign_strategy {
+        allow get: if isValidId(userId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isOwner(userId)
+          && hasParentUser(userId)
+          && isValidStrategyStateRecord(incoming(), userId, 'historical_campaign')
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isOwner(userId)
+          && hasParentUser(userId)
+          && isValidStrategyStateRecord(incoming(), userId, 'historical_campaign')
+          && incoming().uid == existing().uid
+          && incoming().mode == existing().mode
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'era', 'turn', 'treasury', 'foodReserve', 'horsesReserve', 'ironReserve', 'payloadJson', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // Subcollection: Alternate-History Sandbox Strategy Record
+      match /records/sandbox_strategy {
+        allow get: if isValidId(userId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && isOwner(userId)
+          && hasParentUser(userId)
+          && isValidStrategyStateRecord(incoming(), userId, 'sandbox')
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isOwner(userId)
+          && hasParentUser(userId)
+          && isValidStrategyStateRecord(incoming(), userId, 'sandbox')
+          && incoming().uid == existing().uid
+          && incoming().mode == existing().mode
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'era', 'turn', 'treasury', 'foodReserve', 'horsesReserve', 'ironReserve', 'payloadJson', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+    }
+  }
+}

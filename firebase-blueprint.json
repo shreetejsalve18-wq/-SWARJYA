@@ -1,0 +1,357 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player identity and account metadata owned strictly by the authenticated UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "playerId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "displayName", "email", "playerId", "createdAt", "updatedAt"]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Publicly non-PII username uniqueness claim mapping lowercase username to owner UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "createdAt"]
+    },
+    "ProgressionRecord": {
+      "title": "ProgressionRecord",
+      "description": "Individual player XP, level, sequential campaign unlocks, achievements, and discovered locations.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "xp": {
+          "type": "number"
+        },
+        "level": {
+          "type": "number"
+        },
+        "completedMissions": {
+          "type": "array"
+        },
+        "completedSideMissions": {
+          "type": "array"
+        },
+        "discoveredRegions": {
+          "type": "array"
+        },
+        "discoveredLocations": {
+          "type": "array"
+        },
+        "unlockedAchievements": {
+          "type": "array"
+        },
+        "enemiesDefeated": {
+          "type": "number"
+        },
+        "distanceRidden": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "xp",
+        "level",
+        "completedMissions",
+        "completedSideMissions",
+        "discoveredRegions",
+        "discoveredLocations",
+        "unlockedAchievements",
+        "enemiesDefeated",
+        "distanceRidden",
+        "updatedAt"
+      ]
+    },
+    "CustomizationRecord": {
+      "title": "CustomizationRecord",
+      "description": "Individual player character presets, active warrior selection, horse customization, weapon, and game settings.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activeCharacterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "selectedWeapon": {
+          "type": "string",
+          "enum": ["sword_shield", "heavy_sword", "spear", "bow", "unarmed"]
+        },
+        "savedCharacters": {
+          "type": "array"
+        },
+        "horseCustomization": {
+          "type": "object"
+        },
+        "settings": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "activeCharacterId",
+        "selectedWeapon",
+        "savedCharacters",
+        "horseCustomization",
+        "settings",
+        "updatedAt"
+      ]
+    },
+    "InventoryRecord": {
+      "title": "InventoryRecord",
+      "description": "Individual player collectibles and unlocked rewards.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "collectiblesFound": {
+          "type": "array"
+        },
+        "unlockedRewards": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "collectiblesFound", "unlockedRewards", "updatedAt"]
+    },
+    "SaveGameRecord": {
+      "title": "SaveGameRecord",
+      "description": "Individual player resume state: current region, mode, coordinates, health, stamina, and mount state.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastPlayedRegion": {
+          "type": "string",
+          "enum": ["shivneri", "pune", "torna", "rajgad", "pratapgad", "panhala", "raigad", "sindhudurg"]
+        },
+        "lastPlayedMode": {
+          "type": "string",
+          "enum": ["open_world", "campaign", "training", "horse_riding"]
+        },
+        "playerX": {
+          "type": "number"
+        },
+        "playerY": {
+          "type": "number"
+        },
+        "playerZ": {
+          "type": "number"
+        },
+        "playerYaw": {
+          "type": "number"
+        },
+        "playerHp": {
+          "type": "number"
+        },
+        "playerStamina": {
+          "type": "number"
+        },
+        "isMounted": {
+          "type": "boolean"
+        },
+        "navDestId": {
+          "type": ["string", "null"],
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "lastPlayedRegion",
+        "lastPlayedMode",
+        "playerX",
+        "playerY",
+        "playerZ",
+        "playerYaw",
+        "playerHp",
+        "playerStamina",
+        "isMounted",
+        "navDestId",
+        "updatedAt"
+      ]
+    },
+    "StrategyStateRecord": {
+      "title": "StrategyStateRecord",
+      "description": "Per-user subcontinent strategy state isolated separately for Historical Campaign and Alternate-History Sandbox modes.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["historical_campaign", "sandbox"]
+        },
+        "era": {
+          "type": "number"
+        },
+        "turn": {
+          "type": "number"
+        },
+        "playerKingdomId": {
+          "type": "string",
+          "enum": ["maratha"]
+        },
+        "treasury": {
+          "type": "number"
+        },
+        "foodReserve": {
+          "type": "number"
+        },
+        "horsesReserve": {
+          "type": "number"
+        },
+        "ironReserve": {
+          "type": "number"
+        },
+        "payloadJson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 250000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "mode",
+        "era",
+        "turn",
+        "playerKingdomId",
+        "treasury",
+        "foodReserve",
+        "horsesReserve",
+        "ironReserve",
+        "payloadJson",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private root player profile document keyed by Firebase Auth UID."
+    },
+    "/usernames/{usernameKey}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Username uniqueness registry without PII."
+    },
+    "/users/{userId}/records/progression": {
+      "schema": { "$ref": "#/entities/ProgressionRecord" },
+      "description": "Player XP, level, mission unlocks, achievements, and discovered locations."
+    },
+    "/users/{userId}/records/customization": {
+      "schema": { "$ref": "#/entities/CustomizationRecord" },
+      "description": "Player character presets, selected warrior, horse, weapon, and game settings."
+    },
+    "/users/{userId}/records/inventory": {
+      "schema": { "$ref": "#/entities/InventoryRecord" },
+      "description": "Player collectibles and unlocked historical rewards."
+    },
+    "/users/{userId}/records/savegame": {
+      "schema": { "$ref": "#/entities/SaveGameRecord" },
+      "description": "Player auto-saved coordinates, health, stamina, mount status, navigation destination, and last mode."
+    },
+    "/users/{userId}/records/campaign_strategy": {
+      "schema": { "$ref": "#/entities/StrategyStateRecord" },
+      "description": "Player isolated Historical Campaign subcontinent kingdoms, alliances, armies, wars, and governance state."
+    },
+    "/users/{userId}/records/sandbox_strategy": {
+      "schema": { "$ref": "#/entities/StrategyStateRecord" },
+      "description": "Player isolated Alternate-History Sandbox subcontinent kingdoms, alliances, armies, wars, and governance state."
+    }
+  }
+}
